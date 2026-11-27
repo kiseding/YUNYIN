@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       toolchain_repo:
-        description: '包含 toolchain-ohos-3.47.7 Release 的 owner/repo'
+        description: '包含 toolchain-ohos-3.47.7 Release 的 owner/repo（留空用 kiseding/koyze）'
         required: false
         default: ''
         type: string
@@ -43,11 +43,10 @@ jobs:
           GH_TOKEN: ${{ secrets.TOOLCHAIN_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tc_repo="${{ inputs.toolchain_repo || vars.TOOLCHAIN_REPO }}"
-          test -n "$tc_repo" || {
-            echo "::error::未配置工具链仓库。请在 workflow_dispatch 输入 toolchain_repo，或设置仓库变量 TOOLCHAIN_REPO。"
-            exit 1
-          }
+          # 默认复用 koyze 的公开工具链 Release（分卷共约 2.7GB，单文件超
+          # GitHub 2GB 上限所以切开存）。YUNYIN 自己仓库没有这个 Release，
+          # 想要独立来源就设 var TOOLCHAIN_REPO 或 dispatch 时填 toolchain_repo。
+          tc_repo="${{ inputs.toolchain_repo || vars.TOOLCHAIN_REPO || 'kiseding/koyze' }}"
           mkdir -p /d/fo/dl
           gh release download "$TOOLCHAIN_TAG" --repo "$tc_repo" \
             --pattern 'command-line-tools-windows.zip.part*' --dir /d/fo/dl --clobber
@@ -58,6 +57,11 @@ jobs:
           7z x -y /d/fo/clt.zip -o/d/fo >/dev/null
           rm -f /d/fo/clt.zip
           test -f "$HOS_SDK_HOME/default/sdk-pkg.json" || { echo "::error::Command Line Tools 解压后缺少 sdk/default/sdk-pkg.json"; exit 1; }
+          api="$(grep -o '"apiVersion"[^,]*' "$HOS_SDK_HOME/default/sdk-pkg.json" | head -1 | grep -o '[0-9]\+')"
+          echo "HarmonyOS SDK API: ${api:-unknown}"
+          if [ -n "${api:-}" ] && [ "$api" -lt 26 ]; then
+            echo "::warning::SDK API $api 低于项目 compatibleSdkVersion 要求的 26"
+          fi
           for d in tool/node node bin hvigor/bin ohpm/bin; do
             [ -d "/d/fo/command-line-tools/$d" ] && echo "D:/fo/command-line-tools/$d" >> "$GITHUB_PATH"
           done
