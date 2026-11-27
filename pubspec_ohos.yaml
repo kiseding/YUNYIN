@@ -47,8 +47,10 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  integration_test:
-    sdk: flutter
+  # 不要加 integration_test：它是 Flutter SDK 内的插件，ohos 目录位于
+  # C:/fo/flutter_ohos 下，而 workspace 在 D:，flutter-hvigor-plugin 算
+  # path.relative 时跨盘会返回绝对路径，hvigor 直接报
+  # "The srcPath is not a relative path"。HAP 构建不需要它。
   path_provider_platform_interface: ^2.1.2
   plugin_platform_interface: ^2.1.8
   flutter_lints: ^6.0.0
