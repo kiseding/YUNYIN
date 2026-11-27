@@ -1,0 +1,85 @@
+name: 构建 · Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  android:
+    name: Android（arm64-v8a / armeabi-v7a / x86_64 / 通用）
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: 版本号
+        run: echo "VERSION=$(bash tool/ci/version.sh)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          # 缓存 Gradle 发行版与依赖：GitHub 下载服务出问题（504）时不必重新下载。
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: 缓存 libmpv 安卓库
+        uses: actions/cache@v4
+        with:
+          path: build/media_kit_libs_android_audio
+          key: libmpv-android-${{ hashFiles('pubspec.lock') }}
+      - name: 预先下载 Gradle 与 libmpv（官方地址失败时改用 GitHub API，下载后校验）
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tool/ci/prefetch_android.sh
+      - name: 发布签名
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # 所有版本必须使用同一把密钥签名，新版本才能覆盖安装。
+          if [ -z "$KEYSTORE" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "::error::发布版本需要配置 ANDROID_KEYSTORE_BASE64 与 ANDROID_KEYSTORE_PASSWORD（见 tool/android/set_signing_secrets.sh）"; exit 1; fi
+            echo "::warning::未配置发布密钥，本次构建使用调试签名"
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"; echo "ANDROID_KEYSTORE_PASSWORD=$PASSWORD"; } >> "$GITHUB_ENV"
+      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release
+      - name: 整理产物
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/YunYin-$VERSION-android-universal.apk"
+          for f in build/app/outputs/flutter-apk/app-*-release.apk; do
+            abi=$(basename "$f" | sed -E 's/app-(.*)-release.apk/\1/')
+            cp "$f" "dist/YunYin-$VERSION-android-$abi.apk"
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: YunYin-android
+          path: dist/*
+      - name: 生成更新说明
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash tool/ci/release_notes.sh "$VERSION" notes.md
+      - name: 发布到 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/*
+          body_path: notes.md

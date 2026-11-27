@@ -1,0 +1,53 @@
+name: 构建 · macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  macos:
+    name: macOS（Intel + Apple 芯片通用）
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: 版本号
+        run: echo "VERSION=$(bash tool/ci/version.sh)" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - name: 打包
+        run: |
+          mkdir -p dist
+          app=$(ls -d build/macos/Build/Products/Release/*.app | head -n1)
+          ditto -c -k --keepParent "$app" "dist/YunYin-$VERSION-macos-universal.zip"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: YunYin-macos
+          path: dist/*
+      - name: 生成更新说明
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash tool/ci/release_notes.sh "$VERSION" notes.md
+      - name: 发布到 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/*
+          body_path: notes.md

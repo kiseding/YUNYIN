@@ -8,7 +8,7 @@
 开源、跨平台的音乐客户端：网易云音乐 · QQ 音乐 · 酷狗音乐 · 洛雪曲库 · 本地音乐 · 网盘 · 云音助手
 
 [![最新版本](https://img.shields.io/github/v/release/Marginal-Z/YUNYIN?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=e8304a)](https://github.com/Marginal-Z/YUNYIN/releases/latest)
-[![构建](https://img.shields.io/github/actions/workflow/status/Marginal-Z/YUNYIN/build.yml?branch=main&label=%E6%9E%84%E5%BB%BA)](https://github.com/Marginal-Z/YUNYIN/actions/workflows/build.yml)
+[![检查](https://img.shields.io/github/actions/workflow/status/Marginal-Z/YUNYIN/quality.yml?branch=main&label=%E6%A3%80%E6%9F%A5)](https://github.com/Marginal-Z/YUNYIN/actions/workflows/quality.yml)
 [![下载量](https://img.shields.io/github/downloads/Marginal-Z/YUNYIN/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&color=2f7de1)](https://github.com/Marginal-Z/YUNYIN/releases)
 ![平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-555)
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter)
@@ -150,9 +150,21 @@ flutter test integration_test -d <设备>         # 音频链路集成测试（C
 
 ### 持续集成与发布
 
-推送到 `main` 后，GitHub Actions 执行静态检查与测试，构建全部平台的安装包，并在各平台上验证音频链路；推送 `v*` 标签时发布到 Releases，更新说明取自 `CHANGELOG.md` 对应版本的段落。
-Android 发布包使用固定密钥签名（CI 读取 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD`，本地使用 `android/key.properties`，均不入库）。
-`website/` 为官网，由 `.github/workflows/pages.yml` 部署到 GitHub Pages。
+推送到 `main` 会跑静态检查与测试、四个平台的构建，以及音频链路验证；推送 `v*` 标签时，各平台把产物传到同一个 Release，更新说明取自 `CHANGELOG.md` 对应版本的段落。
+
+| 工作流 | 覆盖 | 产物 |
+| --- | --- | --- |
+| `quality.yml` | 静态检查与测试 | PR 的合并前门禁，无产物 |
+| `build-android.yml` | Android | `YunYin-<版本>-android-<abi>.apk`、`YunYin-<版本>-android-universal.apk` |
+| `build-windows.yml` | Windows x64 | `YunYin-<版本>-windows-x64.zip`、`YunYin-<版本>-windows-x64-setup.exe` |
+| `build-macos.yml` | macOS | `YunYin-<版本>-macos-universal.zip` |
+| `build-linux.yml` | Linux x64 / arm64 | `YunYin-<版本>-linux-<架构>.tar.gz` / `.AppImage` / `.deb` |
+| `audio.yml` | Android 模拟器 + 三大桌面 | 音频链路集成测试，无产物 |
+| `pages.yml` | 官网 | GitHub Pages |
+
+版本号统一由 `tool/ci/version.sh` 求得：打 tag 时取 tag，其余分支取 `pubspec.yaml` 并加 `-dev` 后缀。更新说明由 `tool/ci/release_notes.sh` 从 `CHANGELOG.md` 截取，四个平台调用同一份脚本，不会出现各平台文案不一致。
+
+Android 发布包使用固定密钥签名（CI 读取 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD`，本地使用 `android/key.properties`，均不入库）。打 tag 时缺少密钥会直接失败，不会上传用调试签名签出来的包。
 
 ## 项目结构
 

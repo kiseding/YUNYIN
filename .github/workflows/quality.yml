@@ -1,0 +1,58 @@
+name: 静态检查与测试
+
+# 构建按平台拆成了 build-android / build-windows / build-macos / build-linux 四个 workflow，
+# 它们只在 push 到 main 或打 tag 时跑。PR 的合并前门禁放在这里，避免一次 PR 触发四套完整构建。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  check:
+    name: 分析与测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      # 各平台 workflow 必须锁同一个 Flutter 版本，否则某个平台会悄悄用另一套 SDK 构建，
+      # 产出行为不一致的二进制。
+      - name: 核对各 workflow 锁定同一个 Flutter 版本
+        run: |
+          set -euo pipefail
+          versions="$(grep -rhoP "FLUTTER_VERSION:\s*'\K[0-9.]+" .github/workflows/*.yml | sort -u)"
+          echo "锁定的版本："
+          printf '%s\n' "$versions"
+          if [ "$(printf '%s\n' "$versions" | grep -c .)" -ne 1 ]; then
+            echo "::error::工作流锁定了多个 Flutter 版本，必须统一"
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      # 上游重新上传同名模型后，写死的 SHA-256 会失效，用户下载时一直校验失败。
+      - name: 核对模型校验值
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/ci/check_model_digests.sh
+      # 洛雪音源测试使用 flutter_js 自带的 QuickJS 动态库（x86_64）。
+      - name: 测试
+        run: |
+          export LIBQUICKJSC_TEST_PATH="$(find "${PUB_CACHE:-$HOME/.pub-cache}" -path '*flutter_js-*/linux/shared/libquickjs_c_bridge_plugin.so' | head -1)"
+          flutter test

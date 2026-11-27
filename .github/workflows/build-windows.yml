@@ -1,0 +1,85 @@
+name: 构建 · Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  windows:
+    name: Windows x64（zip / 安装程序）
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: 版本号
+        shell: bash
+        run: echo "VERSION=$(bash tool/ci/version.sh)" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: 预先下载 libmpv（官方地址失败时改用 GitHub API，下载后校验）
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tool/ci/prefetch_windows.sh
+      - run: flutter build windows --release
+      - name: 打包
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/YunYin-$env:VERSION-windows-x64.zip"
+      - name: 安装程序（Inno Setup）
+        shell: pwsh
+        run: |
+          choco upgrade innosetup -y --no-progress | Out-Null
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          # 简体中文语言文件：编译器自带则直接使用，否则从对应版本的 Inno Setup 源码下载，保证消息条目与编译器一致。
+          $lang = Join-Path $iscc.DirectoryName 'Languages\ChineseSimplified.isl'
+          if (Test-Path $lang) {
+            Copy-Item $lang tool/windows/ChineseSimplified.isl
+          } else {
+            # ISCC.exe 的文件版本信息不可靠，从安装记录读取版本号；读不到时用 choco 的包版本。
+            $reg = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -like 'Inno Setup*' } | Select-Object -First 1
+            $v = if ($reg.DisplayVersion) { $reg.DisplayVersion } else { ((choco list innosetup --exact --limit-output) -split '\|')[1] }
+            $v = (($v.Trim() -replace '[^0-9.].*$', '') -split '\.' | Select-Object -First 3) -join '.'
+            $tag = 'is-' + ($v -replace '\.', '_')
+            Write-Host "Inno Setup $v，从 $tag 下载中文语言文件"
+            $ok = $false
+            foreach ($p in 'Files/Languages/Unofficial/ChineseSimplified.isl', 'Files/Languages/ChineseSimplified.isl') {
+              try { Invoke-WebRequest "https://raw.githubusercontent.com/jrsoftware/issrc/$tag/$p" -OutFile tool/windows/ChineseSimplified.isl; $ok = $true; break } catch {}
+            }
+            if (-not $ok) { throw "找不到 $tag 的中文语言文件" }
+          }
+          & $iscc.FullName /Qp tool/windows/yunyin.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: YunYin-windows
+          path: dist/*
+      - name: 生成更新说明
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: bash tool/ci/release_notes.sh "$VERSION" notes.md
+      - name: 发布到 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/*
+          body_path: notes.md
