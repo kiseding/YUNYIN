@@ -5,6 +5,12 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner 镜像标签。Intel x64（默认）：macos-15-intel；arm64：macos-15 / macos-26'
+        required: false
+        type: string
+        default: macos-15-intel
 
 permissions:
   contents: write
@@ -19,7 +25,10 @@ env:
 jobs:
   macos:
     name: macOS（Intel + Apple 芯片通用）
-    runs-on: macos-latest
+    # 同 build-ios.yml：arm64 池（macos-latest）在 2026-11 长时间无容量。
+    # Release 未开 ONLY_ACTIVE_ARCH，ARCHS_STANDARD 同时含 x86_64 与 arm64，
+    # 所以换到 x64 池不影响产出的通用包。
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

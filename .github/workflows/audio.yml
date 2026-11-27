@@ -71,7 +71,8 @@ jobs:
             runner: windows-latest
             device: windows
           - name: macOS
-            runner: macos-latest
+            # arm64 池（macos-latest）在 2026-11 长时间无容量，改走 x64 池。
+            runner: macos-15-intel
             device: macos
           - name: Linux
             runner: ubuntu-22.04
