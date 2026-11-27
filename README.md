@@ -8,7 +8,7 @@
 开源、跨平台的音乐客户端：网易云音乐 · QQ 音乐 · 酷狗音乐 · 洛雪曲库 · 本地音乐 · 网盘 · 云音助手
 
 [![最新版本](https://img.shields.io/github/v/release/Marginal-Z/YUNYIN?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=e8304a)](https://github.com/Marginal-Z/YUNYIN/releases/latest)
-[![检查](https://img.shields.io/github/actions/workflow/status/Marginal-Z/YUNYIN/quality.yml?branch=main&label=%E6%A3%80%E6%9F%A5)](https://github.com/Marginal-Z/YUNYIN/actions/workflows/quality.yml)
+[![检查](https://img.shields.io/github/actions/workflow/status/kiseding/YUNYIN/quality.yml?branch=main&label=%E6%A3%80%E6%9F%A5)](https://github.com/kiseding/YUNYIN/actions/workflows/quality.yml)
 [![下载量](https://img.shields.io/github/downloads/Marginal-Z/YUNYIN/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&color=2f7de1)](https://github.com/Marginal-Z/YUNYIN/releases)
 ![平台](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-555)
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter)
