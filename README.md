@@ -150,7 +150,7 @@ flutter test integration_test -d <设备>         # 音频链路集成测试（C
 
 ### 持续集成与发布
 
-推送到 `main` 会跑静态检查与测试、四个平台的构建，以及音频链路验证；推送 `v*` 标签时，各平台把产物传到同一个 Release，更新说明取自 `CHANGELOG.md` 对应版本的段落。
+推送到 `main` 会跑静态检查与测试、五个平台的构建，以及音频链路验证；推送 `v*` 标签时，各平台把产物传到同一个 Release，更新说明取自 `CHANGELOG.md` 对应版本的段落。
 
 | 工作流 | 覆盖 | 产物 |
 | --- | --- | --- |
@@ -158,6 +158,7 @@ flutter test integration_test -d <设备>         # 音频链路集成测试（C
 | `build-android.yml` | Android | `YunYin-<版本>-android-<abi>.apk`、`YunYin-<版本>-android-universal.apk` |
 | `build-windows.yml` | Windows x64 | `YunYin-<版本>-windows-x64.zip`、`YunYin-<版本>-windows-x64-setup.exe` |
 | `build-macos.yml` | macOS | `YunYin-<版本>-macos-universal.zip` |
+| `build-ios.yml` | iOS | `YunYin-<版本>-ios-unsigned.ipa`（未签名，需按 Apple ID 自签侧载） |
 | `build-linux.yml` | Linux x64 / arm64 | `YunYin-<版本>-linux-<架构>.tar.gz` / `.AppImage` / `.deb` |
 | `audio.yml` | Android 模拟器 + 三大桌面 | 音频链路集成测试，无产物 |
 | `pages.yml` | 官网 | GitHub Pages |

@@ -1,0 +1,76 @@
+name: 构建 · iOS
+
+# 只能出未签名 IPA：签名需要开发者证书与描述文件，公开仓库拿不到，也不该有。
+# 未签名 IPA 的用途是按 Apple ID 自签侧载（AltStore / Sideloadly / Xcode 直接装），
+# 和 koyze 的 Apple-ID-Sideload 是同一路子。
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  ios:
+    name: iOS（未签名 IPA）
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: 版本号
+        run: echo "VERSION=$(bash tool/ci/version.sh)" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # ios/ 里没有 Podfile，Flutter 会在首次构建时按模板生成；先跑一次 precache 把
+      # iOS 引擎产物取下来，避免构建阶段再下载导致超时被判失败。
+      - name: 预取 iOS 引擎
+        run: flutter precache --ios
+      - name: 构建（不签名）
+        run: flutter build ios --release --no-codesign
+      - name: 打包成 IPA
+        run: |
+          set -euo pipefail
+          app="build/ios/iphoneos/Runner.app"
+          test -d "$app"
+          # 版本号必须真的进了产物，否则装上去显示的版本和 tag 对不上。
+          built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+          echo "Info.plist 版本：$built（期望 $VERSION）"
+          case "$VERSION" in
+            *-dev) echo "开发构建，跳过版本比对" ;;
+            *) [ "$built" = "$VERSION" ] || { echo "::error::产物版本 $built 与 tag $VERSION 不一致"; exit 1; } ;;
+          esac
+          mkdir -p dist Payload
+          rm -rf Payload/*
+          cp -R "$app" Payload/
+          # zip -y 保留符号链接（Flutter.framework 里是链接，解压后会坏）
+          zip -qry "dist/YunYin-$VERSION-ios-unsigned.ipa" Payload
+          rm -rf Payload
+          unzip -l "dist/YunYin-$VERSION-ios-unsigned.ipa" | grep -q 'Payload/Runner.app/Info.plist'
+          ls -lh dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: YunYin-ios
+          path: dist/*
+      - name: 生成更新说明
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash tool/ci/release_notes.sh "$VERSION" notes.md
+      - name: 发布到 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/*
+          body_path: notes.md
