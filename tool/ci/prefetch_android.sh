@@ -20,7 +20,7 @@ if [ ! -f "$local_zip" ] || [ "$(sha256sum "$local_zip" | cut -d' ' -f1)" != "$s
 fi
 actual=$(sha256sum "$local_zip" | cut -d' ' -f1)
 if [ "$actual" != "$sha" ]; then
-  echo "Gradle 校验失败：期望 $sha，实际 $actual" >&2
+  echo "Gradle 校验失败：期望 ${sha}，实际 ${actual}" >&2
   rm -f "$local_zip"
   exit 1
 fi

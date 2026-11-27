@@ -22,7 +22,7 @@ while read -r name sha; do
     [[ -z $remote ]] && continue
     checked=$((checked + 1))
     if [[ $remote != "$sha" ]]; then
-      echo "::error::$candidate 的校验值已过期：代码中 $sha，发布页 $remote"
+      echo "::error::${candidate} 的校验值已过期：代码中 ${sha}，发布页 ${remote}"
       bad=1
     fi
   done
@@ -36,7 +36,7 @@ for repo in MOSS-TTS-Nano-100M-ONNX MOSS-Audio-Tokenizer-Nano-ONNX; do
     remote=$(awk -v n="$name" '$1 == n { print $2; exit }' <<< "$remote_list")
     checked=$((checked + 1))
     if [[ $remote != "$sha" ]]; then
-      echo "::error::MOSS $repo/$name 的校验值已过期：代码中 $sha，魔搭社区 ${remote:-（没有这个文件）}"
+      echo "::error::MOSS ${repo}/${name} 的校验值已过期：代码中 ${sha}，魔搭社区 ${remote:-（没有这个文件）}"
       bad=1
     fi
   done < <(grep -oE "\($var, '[A-Za-z0-9_.-]+', [0-9]+, '[0-9a-f]{64}'\)" "$moss" | sed -E "s/\($var, '([^']+)', [0-9]+, '([0-9a-f]{64})'\)/\1 \2/")
