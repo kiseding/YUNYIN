@@ -1,0 +1,118 @@
+name: 构建 · HarmonyOS unsigned HAP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'ohos/**'
+      - 'pubspec*.yaml'
+      - 'assets/**'
+      - 'shaders/**'
+      - '.github/workflows/build-harmonyos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-harmonyos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_OHOS_HOME: C:/fo/flutter_ohos
+  HOS_SDK_HOME: D:/fo/command-line-tools/sdk
+  DEVECO_SDK_HOME: D:/fo/command-line-tools/sdk
+  PUB_CACHE: D:/pc
+  PUB_HOSTED_URL: https://pub.dev
+  FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
+  FLUTTER_OHOS_STORAGE_BASE_URL: https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com
+  FLUTTER_OHOS_REF: 3.44.9+ohos-0.0.1-canary1
+  TOOLCHAIN_TAG: toolchain-ohos-3.47.7
+
+jobs:
+  harmonyos:
+    name: HarmonyOS unsigned HAP (arm64 / x64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 获取 DevEco Command Line Tools
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TOOLCHAIN_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tc_repo="${{ vars.TOOLCHAIN_REPO || github.repository }}"
+          mkdir -p /d/fo/dl
+          gh release download "$TOOLCHAIN_TAG" --repo "$tc_repo" \
+            --pattern 'command-line-tools-windows.zip.part*' --dir /d/fo/dl --clobber
+          parts=(/d/fo/dl/command-line-tools-windows.zip.part*)
+          test -e "${parts[0]}" || { echo "::error::未找到 Command Line Tools 分卷。请在工具链 Release 配置 TOOLCHAIN_TAG 或 TOOLCHAIN_REPO。"; exit 1; }
+          cat "${parts[@]}" > /d/fo/clt.zip
+          rm -f /d/fo/dl/command-line-tools-windows.zip.part*
+          7z x -y /d/fo/clt.zip -o/d/fo >/dev/null
+          rm -f /d/fo/clt.zip
+          test -f "$HOS_SDK_HOME/default/sdk-pkg.json" || { echo "::error::Command Line Tools 解压后缺少 sdk/default/sdk-pkg.json"; exit 1; }
+          for d in tool/node node bin hvigor/bin ohpm/bin; do
+            [ -d "/d/fo/command-line-tools/$d" ] && echo "D:/fo/command-line-tools/$d" >> "$GITHUB_PATH"
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 获取 HarmonyOS Flutter fork
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 -b "$FLUTTER_OHOS_REF" https://atomgit.com/oh-flutter/flutter_flutter.git "$FLUTTER_OHOS_HOME"
+          "$FLUTTER_OHOS_HOME/bin/flutter.bat" --version
+          "$FLUTTER_OHOS_HOME/bin/flutter.bat" precache --ohos
+
+      - name: 校验 HarmonyOS Flutter 引擎工件
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine="$FLUTTER_OHOS_HOME/bin/cache/artifacts/engine"
+          for arch in arm64 x64; do
+            test -s "$engine/ohos-$arch/flutter.har" || {
+              echo "::error::OHOS Flutter fork 未提供 ohos-$arch/flutter.har，检查 Flutter fork tag 与 engine 下载源。"
+              exit 1
+            }
+            echo "Found $engine/ohos-$arch/flutter.har"
+          done
+
+      - name: 解析 HarmonyOS 依赖
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp pubspec_ohos.yaml pubspec.yaml
+          "$FLUTTER_OHOS_HOME/bin/flutter.bat" pub get
+
+      - name: 构建 unsigned HAP
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk '/^version:/{print $2; exit}' pubspec.yaml)"
+          version="${version%%+*}"
+          out="build/harmonyos-debug"
+          rm -rf "$out" build/ohos ohos/entry/build ohos/entry/libs ohos/har
+          mkdir -p "$out"
+          for arch in arm64 x64; do
+            rm -rf build/ohos ohos/entry/build ohos/entry/libs ohos/har
+            "$FLUTTER_OHOS_HOME/bin/flutter.bat" build hap --debug --no-codesign --target-platform "ohos-$arch"
+            mapfile -t haps < <(find ohos/entry/build -name '*-unsigned.hap' -type f)
+            test "${#haps[@]}" -eq 1 || { echo "::error::ohos-$arch 未得到唯一 unsigned HAP"; printf '%s\n' "${haps[@]}"; exit 1; }
+            cp "${haps[0]}" "$out/YunYin-$version-ohos-$arch-unsigned.hap"
+          done
+          find "$out" -type f -name '*.hap' -size +0c -print
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YunYin-harmonyos-unsigned-hap-${{ github.sha }}
+          path: build/harmonyos-debug/*-unsigned.hap
+          if-no-files-found: error
+          retention-days: 7

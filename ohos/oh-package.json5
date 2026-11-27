@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.1.0",
+  "name": "yunyin",
+  "version": "1.0.0",
+  "description": "YunYin HarmonyOS application",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {},
+  "devDependencies": {}
+}

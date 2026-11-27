@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "com.marginalz.yunyin",
+    "vendor": "marginalz",
+    "versionCode": 10250029,
+    "versionName": "1.1.25",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}
